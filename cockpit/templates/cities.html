@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Cities{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold text-slate-800 mb-6">🌍 Cities</h1>
+
+<div class="card">
+  <div id="citiesTable" class="text-slate-400 text-sm">Loading...</div>
+</div>
+
+<script>
+async function loadCities() {
+  const cities = await fetch('/api/cities').then(r => r.json());
+  document.getElementById('citiesTable').innerHTML = `
+    <table class="w-full text-sm">
+      <thead><tr class="text-slate-400 text-xs border-b border-slate-100">
+        <th class="text-left pb-2">City</th>
+        <th class="text-left pb-2">Unit</th>
+        <th class="text-left pb-2">Source</th>
+        <th class="text-right pb-2">Correction</th>
+        <th class="text-center pb-2">Shadow only</th>
+        <th class="text-center pb-2">Enabled</th>
+      </tr></thead>
+      <tbody>${cities.map(c => `
+        <tr class="border-t border-slate-50">
+          <td class="py-2 font-medium">${c.name}</td>
+          <td class="py-2 text-slate-500">${c.unit}</td>
+          <td class="py-2 text-slate-400 text-xs">${c.source || c.noaa_station || '—'}</td>
+          <td class="py-2 text-right text-slate-500">${c.name === 'London' ? '×0.63' : c.name === 'Seattle' ? '×0.77' : c.name === 'NYC' ? '×0.91' : '×1.0 (TBC)'}</td>
+          <td class="py-2 text-center">${c.shadow_only ? '<span class="badge-amber">shadow</span>' : '—'}</td>
+          <td class="py-2 text-center">
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" class="sr-only peer" ${c.enabled ? 'checked' : ''}
+                onchange="toggleCity('${c.name}', this.checked)">
+              <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+            </label>
+          </td>
+        </tr>
+      `).join('')}</tbody>
+    </table>
+  `;
+}
+
+async function toggleCity(city, enabled) {
+  await fetch('/api/cities/toggle', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({city, enabled}),
+  });
+}
+
+loadCities();
+</script>
+{% endblock %}

@@ -1,0 +1,9 @@
+flask>=3.0
+pyyaml>=6.0
+python-dotenv>=1.0
+requests>=2.31
+numpy>=1.26
+python-dateutil>=2.9
+pytz>=2024.1
+# Optional: live trading
+# py-clob-client>=0.17

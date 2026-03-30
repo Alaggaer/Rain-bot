@@ -1,0 +1,5 @@
+{
+  "_comment": "Rain-bot cockpit overrides — modified via web UI, not config.yaml",
+  "disabled_cities": [],
+  "trading": {}
+}

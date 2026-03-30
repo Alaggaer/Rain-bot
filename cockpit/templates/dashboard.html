@@ -1,0 +1,186 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="mb-6 flex items-center justify-between">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-800">🌧 Rain-bot Dashboard</h1>
+    <p class="text-slate-500 text-sm mt-1">Precipitation markets — monthly cycles</p>
+  </div>
+  <div class="flex gap-2">
+    <button onclick="exportCSV('paper')" class="px-3 py-1.5 text-sm bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition-colors">↓ Export Paper</button>
+    <button onclick="exportCSV('shadow')" class="px-3 py-1.5 text-sm bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 transition-colors">↓ Export Shadow</button>
+    <button id="killBtn" onclick="toggleKill()" class="px-3 py-1.5 text-sm bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors">⏸ Kill</button>
+  </div>
+</div>
+
+<!-- Status + P&L row -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+  <div class="card">
+    <div class="text-xs text-slate-500 mb-1">Daemon</div>
+    <div id="daemonStatus" class="font-semibold text-slate-700">—</div>
+    <div id="lastCycle" class="text-xs text-slate-400 mt-1">—</div>
+  </div>
+  <div class="card">
+    <div class="text-xs text-slate-500 mb-1">Total P&L</div>
+    <div id="totalPnl" class="font-bold text-2xl text-slate-800">—</div>
+  </div>
+  <div class="card">
+    <div class="text-xs text-slate-500 mb-1">Winrate</div>
+    <div id="winrate" class="font-bold text-2xl text-slate-800">—</div>
+    <div id="tradeCount" class="text-xs text-slate-400 mt-1">—</div>
+  </div>
+  <div class="card">
+    <div class="text-xs text-slate-500 mb-1">Shadow P&L</div>
+    <div id="shadowPnl" class="font-bold text-xl text-slate-600">—</div>
+    <div id="shadowWinrate" class="text-xs text-slate-400 mt-1">—</div>
+  </div>
+</div>
+
+<!-- Entry window indicator -->
+<div class="card mb-6">
+  <div class="flex items-center gap-3">
+    <div id="windowIcon" class="text-2xl">⏳</div>
+    <div>
+      <div class="font-semibold text-slate-700" id="windowTitle">Entry Window</div>
+      <div class="text-sm text-slate-500" id="windowDesc">Checking...</div>
+    </div>
+  </div>
+</div>
+
+<!-- Open positions -->
+<div class="card mb-6">
+  <h2 class="font-semibold text-slate-700 mb-3">📂 Open Positions</h2>
+  <div id="openPositions">
+    <div class="text-slate-400 text-sm">Loading...</div>
+  </div>
+</div>
+
+<!-- Recent trades -->
+<div class="card">
+  <h2 class="font-semibold text-slate-700 mb-3">📋 Recent Trades</h2>
+  <div id="recentTrades">
+    <div class="text-slate-400 text-sm">Loading...</div>
+  </div>
+</div>
+
+<script>
+async function loadDashboard() {
+  try {
+    const [pnl, trades, status] = await Promise.all([
+      fetch('/api/pnl').then(r => r.json()),
+      fetch('/api/trades').then(r => r.json()),
+      fetch('/api/status').then(r => r.json()),
+    ]);
+
+    // Status
+    const s = status.status || 'unknown';
+    document.getElementById('daemonStatus').innerHTML =
+      `<span class="${s === 'running' ? 'text-emerald-600' : s === 'idle' ? 'text-blue-600' : 'text-amber-600'}">${s}</span>`;
+    document.getElementById('lastCycle').textContent =
+      status.last_cycle_at ? new Date(status.last_cycle_at).toLocaleString() : '—';
+
+    // P&L
+    const paper = pnl.paper || {};
+    const shadow = pnl.shadow || {};
+    const pnlVal = paper.total_pnl_usdc || 0;
+    document.getElementById('totalPnl').innerHTML =
+      `<span class="${pnlVal >= 0 ? 'text-emerald-600' : 'text-red-600'}">${pnlVal >= 0 ? '+' : ''}${pnlVal.toFixed(2)} USDC</span>`;
+    document.getElementById('winrate').textContent =
+      paper.resolved > 0 ? `${(paper.winrate * 100).toFixed(1)}%` : '—';
+    document.getElementById('tradeCount').textContent =
+      `${paper.won || 0}W / ${paper.lost || 0}L / ${paper.open || 0} open`;
+    const spnl = shadow.total_pnl_usdc || 0;
+    document.getElementById('shadowPnl').innerHTML =
+      `<span class="${spnl >= 0 ? 'text-emerald-600' : 'text-red-600'}">${spnl >= 0 ? '+' : ''}${spnl.toFixed(2)}</span>`;
+    document.getElementById('shadowWinrate').textContent =
+      shadow.resolved > 0 ? `WR ${(shadow.winrate * 100).toFixed(1)}% (${shadow.resolved} resolved)` : '—';
+
+    // Entry window
+    const today = new Date();
+    const day = today.getDate();
+    const inWindow = day >= 15 && day <= 25;
+    document.getElementById('windowIcon').textContent = inWindow ? '✅' : (day < 15 ? '⏳' : '⚠️');
+    document.getElementById('windowTitle').textContent = inWindow
+      ? `In entry window (day ${day})` : (day < 15 ? `Wait — day ${day}/15` : `Window closed (day ${day})`);
+    document.getElementById('windowDesc').textContent = inWindow
+      ? 'Trades are active — analysis running' : (day < 15 ? 'Entry opens on day 15 of month' : 'Entry closed after day 25');
+
+    // Open positions
+    const open = trades.filter(t => t.status === 'open');
+    if (open.length === 0) {
+      document.getElementById('openPositions').innerHTML = '<div class="text-slate-400 text-sm">No open positions</div>';
+    } else {
+      document.getElementById('openPositions').innerHTML = open.map(t => `
+        <div class="flex items-center justify-between py-2 border-b border-slate-50 last:border-0">
+          <div>
+            <span class="font-medium text-slate-700">${t.city}</span>
+            <span class="text-slate-500 text-sm ml-2">${t.outcome_text || ''}</span>
+          </div>
+          <div class="flex items-center gap-3 text-sm">
+            <span class="text-slate-500">${(t.market_price_pct || 0).toFixed(1)}%</span>
+            <span class="font-medium text-blue-600">${(t.model_prob * 100 || 0).toFixed(1)}%</span>
+            <span class="${(t.edge_pct || 0) >= 0 ? 'text-emerald-600' : 'text-red-600'}">${(t.edge_pct || 0) >= 0 ? '+' : ''}${(t.edge_pct || 0).toFixed(1)}%</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // Recent trades
+    const recent = [...trades].reverse().slice(0, 10);
+    if (recent.length === 0) {
+      document.getElementById('recentTrades').innerHTML = '<div class="text-slate-400 text-sm">No trades yet</div>';
+    } else {
+      document.getElementById('recentTrades').innerHTML = `
+        <table class="w-full text-sm">
+          <thead><tr class="text-slate-400 text-xs">
+            <th class="text-left pb-2">City</th><th class="text-left pb-2">Bracket</th>
+            <th class="text-right pb-2">Model</th><th class="text-right pb-2">Edge</th>
+            <th class="text-right pb-2">P&L</th><th class="text-right pb-2">Status</th>
+          </tr></thead>
+          <tbody>${recent.map(t => `
+            <tr class="border-t border-slate-50">
+              <td class="py-1.5 font-medium">${t.city}</td>
+              <td class="py-1.5 text-slate-500">${t.outcome_text || ''}</td>
+              <td class="py-1.5 text-right">${((t.model_prob || 0) * 100).toFixed(1)}%</td>
+              <td class="py-1.5 text-right ${(t.edge_pct || 0) >= 0 ? 'text-emerald-600' : 'text-red-600'}">${(t.edge_pct || 0) >= 0 ? '+' : ''}${(t.edge_pct || 0).toFixed(1)}%</td>
+              <td class="py-1.5 text-right ${(t.pnl_usdc || 0) >= 0 ? 'text-emerald-600' : 'text-red-600'}">${t.pnl_usdc !== undefined ? (t.pnl_usdc >= 0 ? '+' : '') + t.pnl_usdc.toFixed(2) : '—'}</td>
+              <td class="py-1.5 text-right">
+                <span class="${t.status === 'won' ? 'badge-green' : t.status === 'lost' ? 'badge-red' : 'badge-blue'}">${t.status}</span>
+              </td>
+            </tr>
+          `).join('')}</tbody>
+        </table>
+      `;
+    }
+
+    // Kill switch state
+    const killed = status.status === 'killed';
+    document.getElementById('killBtn').textContent = killed ? '▶ Resume' : '⏸ Kill';
+    document.getElementById('killBtn').className = killed
+      ? 'px-3 py-1.5 text-sm bg-emerald-50 text-emerald-700 rounded-lg hover:bg-emerald-100 transition-colors'
+      : 'px-3 py-1.5 text-sm bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors';
+
+  } catch(e) {
+    console.error(e);
+  }
+}
+
+async function toggleKill() {
+  const status = await fetch('/api/status').then(r => r.json());
+  const action = status.status === 'killed' ? 'resume' : 'kill';
+  await fetch('/api/killswitch', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action}),
+  });
+  loadDashboard();
+}
+
+function exportCSV(type) {
+  window.location.href = `/api/export/csv?type=${type}`;
+}
+
+loadDashboard();
+setInterval(loadDashboard, 60000);
+</script>
+{% endblock %}

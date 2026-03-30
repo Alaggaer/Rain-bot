@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% block title %}Trades{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold text-slate-800 mb-6">📋 Trades</h1>
+
+<div class="card mb-4">
+  <div class="flex gap-3 flex-wrap">
+    <select id="filterStatus" onchange="loadTrades()" class="text-sm border border-slate-200 rounded-lg px-3 py-1.5">
+      <option value="">All statuses</option>
+      <option value="open">Open</option>
+      <option value="won">Won</option>
+      <option value="lost">Lost</option>
+    </select>
+    <select id="filterCity" onchange="loadTrades()" class="text-sm border border-slate-200 rounded-lg px-3 py-1.5">
+      <option value="">All cities</option>
+    </select>
+    <label class="flex items-center gap-2 text-sm text-slate-600">
+      <input type="checkbox" id="showShadow" onchange="loadTrades()"> Show shadow
+    </label>
+  </div>
+</div>
+
+<div class="card">
+  <div id="tradesTable" class="text-slate-400 text-sm">Loading...</div>
+</div>
+
+<script>
+async function loadTrades() {
+  const status = document.getElementById('filterStatus').value;
+  const city = document.getElementById('filterCity').value;
+  const shadow = document.getElementById('showShadow').checked;
+
+  let params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (city) params.set('city', city);
+
+  const endpoint = shadow ? '/api/shadow' : '/api/trades';
+  const trades = await fetch(`${endpoint}?${params}`).then(r => r.json());
+
+  // Populate city filter
+  const cities = [...new Set(trades.map(t => t.city).filter(Boolean))];
+  const sel = document.getElementById('filterCity');
+  const curr = sel.value;
+  sel.innerHTML = '<option value="">All cities</option>' + cities.map(c => `<option value="${c}" ${c===curr?'selected':''}>${c}</option>`).join('');
+
+  if (!trades.length) {
+    document.getElementById('tradesTable').innerHTML = '<div class="text-slate-400">No trades found</div>';
+    return;
+  }
+
+  document.getElementById('tradesTable').innerHTML = `
+    <table class="w-full text-sm">
+      <thead><tr class="text-slate-400 text-xs border-b border-slate-100">
+        <th class="text-left pb-2">Date</th>
+        <th class="text-left pb-2">City</th>
+        <th class="text-left pb-2">Bracket</th>
+        <th class="text-right pb-2">Accumulated</th>
+        <th class="text-right pb-2">Market</th>
+        <th class="text-right pb-2">Model</th>
+        <th class="text-right pb-2">Edge</th>
+        <th class="text-right pb-2">P&L</th>
+        <th class="text-right pb-2">Status</th>
+      </tr></thead>
+      <tbody>${trades.reverse().map(t => `
+        <tr class="border-t border-slate-50 hover:bg-slate-50">
+          <td class="py-1.5 text-slate-400">${(t.opened_date || '').slice(0,10)}</td>
+          <td class="py-1.5 font-medium">${t.city || '—'}</td>
+          <td class="py-1.5 text-slate-600">${t.outcome_text || '—'}</td>
+          <td class="py-1.5 text-right text-slate-500">${t.actual_accumulated_mm !== undefined ? t.actual_accumulated_mm.toFixed(1)+'mm' : '—'}</td>
+          <td class="py-1.5 text-right">${t.market_price_pct !== undefined ? t.market_price_pct.toFixed(1)+'%' : '—'}</td>
+          <td class="py-1.5 text-right font-medium text-blue-600">${t.model_prob !== undefined ? (t.model_prob*100).toFixed(1)+'%' : '—'}</td>
+          <td class="py-1.5 text-right ${(t.edge_pct||0) >= 0 ? 'text-emerald-600' : 'text-red-600'}">${t.edge_pct !== undefined ? (t.edge_pct>=0?'+':'')+t.edge_pct.toFixed(1)+'%' : '—'}</td>
+          <td class="py-1.5 text-right ${(t.pnl_usdc||0) >= 0 ? 'text-emerald-600' : 'text-red-600'}">${t.pnl_usdc !== undefined ? (t.pnl_usdc>=0?'+':'')+t.pnl_usdc.toFixed(2) : (t.shadow_pnl_usdc !== undefined ? (t.shadow_pnl_usdc>=0?'+':'')+t.shadow_pnl_usdc.toFixed(2) : '—')}</td>
+          <td class="py-1.5 text-right">
+            <span class="${t.status==='won'?'badge-green':t.status==='lost'?'badge-red':t.status==='open'?'badge-blue':'badge-gray'}">${t.status || '—'}</span>
+            ${t.shadow_reason ? `<div class="text-xs text-slate-400">${t.shadow_reason}</div>` : ''}
+          </td>
+        </tr>
+      `).join('')}</tbody>
+    </table>
+  `;
+}
+
+loadTrades();
+</script>
+{% endblock %}

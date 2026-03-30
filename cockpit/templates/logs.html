@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Logs{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold text-slate-800 mb-6">📄 Logs</h1>
+<div class="card">
+  <div class="flex gap-3 mb-4">
+    <select id="logLevel" onchange="loadLogs()" class="text-sm border border-slate-200 rounded-lg px-3 py-1.5">
+      <option value="">All levels</option>
+      <option value="INFO">INFO</option>
+      <option value="WARNING">WARNING</option>
+      <option value="ERROR">ERROR</option>
+    </select>
+    <input type="number" id="logLines" value="100" min="10" max="500" onchange="loadLogs()"
+      class="text-sm border border-slate-200 rounded-lg px-3 py-1.5 w-24">
+    <button onclick="loadLogs()" class="px-3 py-1.5 text-sm bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200">↻ Refresh</button>
+  </div>
+  <div id="logOutput" class="font-mono text-xs bg-slate-50 rounded-lg p-4 overflow-auto max-h-[600px] text-slate-700 whitespace-pre-wrap">Loading...</div>
+</div>
+
+<script>
+async function loadLogs() {
+  const level = document.getElementById('logLevel').value;
+  const lines = document.getElementById('logLines').value;
+  let params = new URLSearchParams({lines});
+  if (level) params.set('level', level);
+  const logs = await fetch(`/api/logs?${params}`).then(r => r.json());
+  const el = document.getElementById('logOutput');
+  if (!logs.length) { el.textContent = 'No logs found.'; return; }
+  el.innerHTML = logs.map(line => {
+    const cls = line.includes('ERROR') ? 'text-red-600' : line.includes('WARNING') ? 'text-amber-600' : '';
+    return `<div class="${cls}">${line}</div>`;
+  }).join('');
+  el.scrollTop = el.scrollHeight;
+}
+loadLogs();
+setInterval(loadLogs, 30000);
+</script>
+{% endblock %}

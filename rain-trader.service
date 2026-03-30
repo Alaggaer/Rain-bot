@@ -1,0 +1,20 @@
+[Unit]
+Description=Rain Trader Bot — Polymarket Precipitation Markets
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/rain-trader
+Environment=PYTHONPATH=/opt/rain-trader/src
+EnvironmentFile=/opt/rain-trader/.env
+ExecStart=/usr/bin/python3 /opt/rain-trader/src/daemon.py
+Restart=always
+RestartSec=30
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rain-trader
+
+[Install]
+WantedBy=multi-user.target

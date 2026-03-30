@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% block title %}Config{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold text-slate-800 mb-6">⚙️ Config</h1>
+
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+  <div class="card">
+    <h2 class="font-semibold text-slate-700 mb-4">Trading parameters</h2>
+    <div id="tradingParams" class="space-y-3"></div>
+    <button onclick="saveConfig()" class="mt-4 px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700">Save</button>
+    <div id="configMsg" class="text-sm mt-2"></div>
+  </div>
+
+  <div class="card">
+    <h2 class="font-semibold text-slate-700 mb-4">Bias correction factors</h2>
+    <div class="space-y-2 text-sm">
+      <div class="flex justify-between border-b border-slate-50 pb-2">
+        <span class="text-slate-600">London (Met Office Heathrow)</span>
+        <span class="font-medium text-amber-600">×0.63 (-37%)</span>
+      </div>
+      <div class="flex justify-between border-b border-slate-50 pb-2">
+        <span class="text-slate-600">Seattle (NOAA USW00024233)</span>
+        <span class="font-medium text-amber-600">×0.77 (-23%)</span>
+      </div>
+      <div class="flex justify-between border-b border-slate-50 pb-2">
+        <span class="text-slate-600">NYC (NOAA USW00094728)</span>
+        <span class="font-medium text-slate-600">×0.91 (-9%)</span>
+      </div>
+      <div class="flex justify-between border-b border-slate-50 pb-2">
+        <span class="text-slate-600">Hong Kong (HKO)</span>
+        <span class="badge-amber">TBC — shadow only</span>
+      </div>
+      <div class="flex justify-between">
+        <span class="text-slate-600">Seoul (KMA)</span>
+        <span class="badge-amber">TBC — shadow only</span>
+      </div>
+    </div>
+    <p class="text-xs text-slate-400 mt-3">Derived from 14-month comparison (Jan 2025 – Feb 2026). Change via config.yaml only.</p>
+  </div>
+
+  <div class="card">
+    <h2 class="font-semibold text-slate-700 mb-4">Entry window</h2>
+    <div id="entryWindow" class="space-y-2 text-sm"></div>
+  </div>
+
+  <div class="card">
+    <h2 class="font-semibold text-slate-700 mb-4">Locked parameters</h2>
+    <div class="text-sm text-slate-500 space-y-2">
+      <div class="flex justify-between">
+        <span>Mode</span><span id="modeLocked" class="font-medium text-slate-700">—</span>
+      </div>
+      <div class="flex justify-between">
+        <span>Capital</span><span id="capitalLocked" class="font-medium text-slate-700">—</span>
+      </div>
+    </div>
+    <p class="text-xs text-slate-400 mt-3">Change via SSH: edit config.yaml → restart service</p>
+  </div>
+</div>
+
+<script>
+const EDITABLE_KEYS = ['edge_threshold', 'min_adjusted_ev', 'max_daily_trades', 'max_position_size', 'entry_window_day_min', 'entry_window_day_max'];
+let currentConfig = {};
+
+async function loadConfig() {
+  const {config, overrides} = await fetch('/api/config').then(r => r.json());
+  currentConfig = config.trading || {};
+  const ov = overrides.trading || {};
+
+  document.getElementById('modeLocked').textContent = currentConfig.mode || '—';
+  document.getElementById('capitalLocked').textContent = (currentConfig.capital || '—') + ' USDC';
+
+  const entryDiv = document.getElementById('entryWindow');
+  entryDiv.innerHTML = `
+    <div class="flex justify-between"><span>Entry opens</span><span class="font-medium">Day ${currentConfig.entry_window_day_min || 15}</span></div>
+    <div class="flex justify-between"><span>Entry closes</span><span class="font-medium">Day ${currentConfig.entry_window_day_max || 25}</span></div>
+    <div class="flex justify-between"><span>Today (day of month)</span><span class="font-medium">${new Date().getDate()}</span></div>
+  `;
+
+  const params = document.getElementById('tradingParams');
+  params.innerHTML = EDITABLE_KEYS.map(key => `
+    <div class="flex items-center justify-between">
+      <label class="text-sm text-slate-600">${key}</label>
+      <input type="number" step="0.001" id="param_${key}" value="${ov[key] !== undefined ? ov[key] : currentConfig[key] || ''}"
+        class="w-28 text-sm border border-slate-200 rounded px-2 py-1 text-right">
+    </div>
+  `).join('');
+}
+
+async function saveConfig() {
+  const data = {};
+  EDITABLE_KEYS.forEach(key => {
+    const el = document.getElementById(`param_${key}`);
+    if (el && el.value !== '') data[key] = parseFloat(el.value);
+  });
+  const resp = await fetch('/api/config/update', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(data),
+  });
+  const result = await resp.json();
+  const msg = document.getElementById('configMsg');
+  if (result.ok) {
+    msg.className = 'text-sm mt-2 text-emerald-600';
+    msg.textContent = 'Saved ✓';
+  } else {
+    msg.className = 'text-sm mt-2 text-red-600';
+    msg.textContent = result.error || 'Error';
+  }
+}
+
+loadConfig();
+</script>
+{% endblock %}

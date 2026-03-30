@@ -1,0 +1,122 @@
+trading:
+  mode: paper               # paper / real  (NEVER change from cockpit)
+  capital: 100              # USDC           (NEVER change from cockpit)
+  max_position_size: 3      # USDC per trade
+  min_position_size: 1
+  max_daily_trades: 5       # monthly markets → low volume
+  max_open_positions_total: 8
+  max_open_positions_per_city: 2   # March + April possible simultaneously
+
+  # Edge / EV thresholds
+  edge_threshold: 5.0       # % minimum edge (model_prob - market_price)
+  min_adjusted_ev: 0.02     # minimum EV after fees
+
+  # Mid-month entry window
+  entry_window_day_min: 15  # no entry before day 15 of month
+  entry_window_day_max: 25  # no entry after day 25 of month
+
+  # Polymarket fees (same structure as weather-bot)
+  fees:
+    fee_rate: 0.025
+    exponent: 0.5
+    maker_rebate: 0.25
+
+  # Kelly sizing (reference only — not used for position sizing yet)
+  kelly_fraction: 0.25
+
+  # Open-Meteo bias correction factors per city (OM ensemble → real mm)
+  # Source: 14-month comparison vs official gov stations (Jan 2025 – Feb 2026)
+  om_correction_factors:
+    London:    0.63    # OM overestimates by +47%
+    Seattle:   0.77    # OM overestimates by +30%
+    NYC:       0.91    # nearly neutral
+    Hong Kong: 1.0     # to calibrate — shadow only
+    Seoul:     1.0     # to calibrate — shadow only
+
+  # Broker
+  slippage_bps: 50
+  price_guard_bps: 100
+  order_time_in_force: GTC
+  post_only: false
+  chain_id: 137
+  signature_type: 0
+  book_cache_ttl_seconds: 90
+
+  # Risk limits
+  max_loss_per_day_pct: 5.0    # % of capital
+  max_total_loss_pct: 20.0     # % of capital
+  min_fill_ratio: 0.7          # minimum fill ratio to consider entering
+
+cities:
+  - name: Seattle
+    lat: 47.6062
+    lon: -122.3321
+    timezone: America/Los_Angeles
+    unit: inches
+    noaa_station: USW00024233
+    noaa_wfo: sew
+    shadow_only: false
+
+  - name: NYC
+    lat: 40.7829
+    lon: -73.9654
+    timezone: America/New_York
+    unit: inches
+    noaa_station: USW00094728
+    noaa_wfo: okx
+    shadow_only: false
+
+  - name: London
+    lat: 51.4775
+    lon: -0.4614
+    timezone: Europe/London
+    unit: mm
+    source: metoffice_heathrow
+    shadow_only: false
+
+  - name: Hong Kong
+    lat: 22.3019
+    lon: 114.1747
+    timezone: Asia/Hong_Kong
+    unit: mm
+    source: hk_observatory
+    shadow_only: true     # calibrating bias — shadow only until enough data
+
+  - name: Seoul
+    lat: 37.5665
+    lon: 126.9780
+    timezone: Asia/Seoul
+    unit: mm
+    source: kma_seoul
+    shadow_only: true     # calibrating bias — shadow only until enough data
+
+weather_sources:
+  open_meteo_ensemble:
+    weight: 0.80
+    members: 89             # ECMWF + ICON for EU/Asia, ECMWF + GFS for Americas
+    request_timeout: 30
+    retry_count: 3
+    cooldown_seconds: 120
+  wttr_in:
+    weight: 0.20            # intraday control
+
+shadow_trading:
+  enabled: true
+  reasons:
+    - below_strategy_calibration
+    - entry_window_closed          # shadow even outside window for calibration
+    - shadow_only_city             # city flagged shadow_only
+    - low_fill_ratio               # fill ratio below min_fill_ratio
+
+telegram:
+  enabled: true
+  # Token and chat_id loaded from .env (RAIN_BOT_TELEGRAM_TOKEN, RAIN_BOT_TELEGRAM_CHAT_ID)
+
+logging:
+  level: INFO
+  log_dir: logs             # relative to project root; /var/lib/rain-trader/logs on VPS
+
+github:
+  enabled: false
+  # repo: Alaggaer/Rain-bot
+  # issue_number: 1
