@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from app_paths import get_config_path, get_logs_dir
 from execution_engine import ExecutionEngine
+from oracle_resolver import resolve_trades, calibration_summary
 from run_analysis import load_config, load_overrides, merge_overrides, run_analysis
 from telegram_notifier import TelegramNotifier
 from trade_tracker import TradeTracker
@@ -101,6 +102,19 @@ def run_cycle():
         # Execution
         exec_result = engine.execute(approved=approved, shadow=shadow)
         executed = exec_result.get('executed', [])
+
+        # Oracle resolution — resolve previous month's trades/shadows
+        city_configs = config.get('cities', [])
+        resolution = resolve_trades(city_configs=city_configs, today=today)
+        if resolution['resolved_trades'] + resolution['resolved_shadows'] > 0:
+            pnl = tracker.get_pnl_summary()
+            notifier._send(
+                f"✅ <b>Rain-bot résolution</b>\n"
+                f"📊 {resolution['resolved_trades']} trades résolus, "
+                f"{resolution['resolved_shadows']} shadows résolus\n"
+                f"💰 P&L total: {pnl['paper']['total_pnl_usdc']:+.2f} USDC | "
+                f"WR {pnl['paper']['winrate']*100:.1f}%"
+            )
 
         # Telegram notifications for executed trades
         for trade in executed:
